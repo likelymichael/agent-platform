@@ -1,0 +1,54 @@
+# LiteLLM Proxy config. Secrets come from the environment, never from this file.
+
+# Apps ask for an alias ("scoring"), never a provider's model. Each alias has two
+# deployments: order 1 serves traffic, order 2 takes over when order 1 fails.
+# Both sit under one alias because LiteLLM skips a separately named fallback that
+# the calling key isn't allowed to use directly.
+model_list:
+  - model_name: scoring # high volume, short answers
+    litellm_params:
+      model: anthropic/claude-haiku-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      order: 1
+      timeout: 60
+  - model_name: scoring
+    litellm_params:
+      model: openai/gpt-6-luna
+      api_key: os.environ/OPENAI_API_KEY
+      order: 2
+      timeout: 60
+
+  - model_name: drafting # low volume, longer and better writing
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      order: 1
+      timeout: 180
+  - model_name: drafting
+    litellm_params:
+      model: openai/gpt-6.1-sol
+      api_key: os.environ/OPENAI_API_KEY
+      order: 2
+      timeout: 180
+
+router_settings:
+  # Retries apply per provider, and any client SDK retries multiply them.
+  num_retries: 1
+  # After repeated failures, skip a provider for a while instead of making every
+  # request wait for it to fail again.
+  allowed_fails: 3
+  cooldown_time: 30
+
+litellm_settings:
+  # Drop parameters the serving provider doesn't support. Otherwise a
+  # Claude-only parameter would make the OpenAI fallback fail mid-outage.
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  # This file is the only source of models; none are added through the UI.
+  store_model_in_db: false
+  # Refuse a request whose estimated cost doesn't fit the remaining budget. The
+  # estimate assumes all of max_tokens is used, so clients should set it tightly.
+  fail_closed_budget_enforcement: true

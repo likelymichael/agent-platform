@@ -1,0 +1,52 @@
+name: agent-platform
+
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm:1.115.0@sha256:985c86adab944dc7d8dc88ff8a1b8d325c221b196c965ab1747f29eb5a33fc07
+    command: ["--config", "/app/config.yaml"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-4000}:4000"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set it in .env}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set it in .env}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set it in .env}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set it in .env}
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:?set it in .env}@db:5432/litellm
+      # Use the price list shipped in the image, not the latest one from GitHub,
+      # so costs only change when the image does.
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    volumes:
+      - ./gateway/config.yaml:/app/config.yaml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Readiness also fails when Postgres is unreachable; liveness would not.
+      test:
+        - CMD-SHELL
+        - python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/readiness', timeout=5)"
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 90s # first start runs database migrations
+
+  # No published port: only the gateway needs to reach Postgres.
+  db:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: litellm
+    volumes:
+      # Postgres 18 images keep data under this path, not .../postgresql/data.
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db_data:
