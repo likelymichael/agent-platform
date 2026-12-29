@@ -56,7 +56,7 @@ func TestKeyCreateRemovesFileOnFailure(t *testing.T) {
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "app")
 	err := run(context.Background(), createArgs(path), env(srv.URL), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "alias exists") {
+	if err == nil || !strings.Contains(err.Error(), srv.URL+" returned 400: alias exists") {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {

@@ -19,12 +19,13 @@ var ErrKeyNotFound = errors.New("key not found")
 
 // APIError is a non-2xx response from the gateway.
 type APIError struct {
+	URL     string // gateway base URL
 	Status  int
 	Message string
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("gateway returned %d: %s", e.Status, e.Message)
+	return fmt.Sprintf("gateway at %s returned %d: %s", e.URL, e.Status, e.Message)
 }
 
 // Client calls the admin API with the master key.
@@ -128,7 +129,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return apiError(resp)
+		return c.apiError(resp)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		return fmt.Errorf("decode gateway response: %w", err)
@@ -136,7 +137,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	return nil
 }
 
-func apiError(resp *http.Response) error {
+func (c *Client) apiError(resp *http.Response) error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	var e struct {
 		Error struct {
@@ -147,5 +148,5 @@ func apiError(resp *http.Response) error {
 	if json.Unmarshal(raw, &e) == nil && e.Error.Message != "" {
 		msg = e.Error.Message
 	}
-	return &APIError{Status: resp.StatusCode, Message: msg}
+	return &APIError{URL: c.baseURL, Status: resp.StatusCode, Message: msg}
 }
