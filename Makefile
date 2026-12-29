@@ -1,4 +1,4 @@
-.PHONY: up down logs build test
+.PHONY: up down logs build test smoke
 
 up: ## Start the gateway and wait until it is healthy
 	docker compose up -d --wait
@@ -15,3 +15,6 @@ build: ## Build bin/agentctl
 test:
 	go vet ./...
 	go test -race ./...
+
+smoke: build ## Check the running gateway with real, very cheap requests
+	./scripts/smoke.sh
