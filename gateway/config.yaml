@@ -26,7 +26,8 @@ model_list:
       timeout: 180
   - model_name: drafting
     litellm_params:
-      model: openai/gpt-6.1-sol
+      # A cheaper tier than Sonnet, so expect weaker drafts during an outage.
+      model: openai/gpt-6-luna
       api_key: os.environ/OPENAI_API_KEY
       order: 2
       timeout: 180
